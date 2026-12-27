@@ -45,8 +45,14 @@ var (
 		Colors:    []string{"#ff0000", "#000000"},
 		Positions: []int{0, 50},
 	}
-	Default = Grayscale
-	Admin   = RedBlack
+	Default = Gradient{
+		Type:      "linear",
+		Repeat:    false,
+		Degrees:   135,
+		Colors:    []string{"#667eea", "#764ba2"},
+		Positions: []int{0, 100},
+	}
+	Admin = RedBlack
 )
 
 func Random() Gradient {
@@ -72,6 +78,14 @@ func Random() Gradient {
 
 func randHexColor() string {
 	return fmt.Sprintf("#%x", rand.Uint32())[0:7]
+}
+
+// OrDefault returns the Default gradient when g has no usable color stops.
+func (g Gradient) OrDefault() Gradient {
+	if len(g.Colors) == 0 || len(g.Colors) != len(g.Positions) {
+		return Default
+	}
+	return g
 }
 
 func (g Gradient) Stops() []stop {

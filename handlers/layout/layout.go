@@ -24,7 +24,7 @@ func (s *service) FromUser(ctx context.Context, user api.User) (Data, error) {
 
 	return Data{
 		User:               user,
-		BackgroundGradient: user.Gradient,
+		BackgroundGradient: user.Gradient.OrDefault(),
 		UnreadCount:        unreadCount,
 	}, nil
 }

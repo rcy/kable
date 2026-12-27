@@ -61,7 +61,11 @@ func Layout(data Data, title string, main g.Node) g.Node {
 		),
 		h.Body(
 			h.Style("height: 100%"),
-			h.StyleEl(g.Raw(style(string(data.BackgroundGradient.Render())))),
+			h.StyleEl(g.Raw(style())),
+			h.StyleEl(
+				h.ID("user-style"),
+				g.Raw(fmt.Sprintf("body { background: %s; }", data.BackgroundGradient.Render())),
+			),
 			h.Div(
 				h.Style("height: 100%;display:flex; flex-direction:column"),
 				HeaderEl(data.UnreadCount, data.User),
@@ -85,13 +89,10 @@ func errorEl() g.Node {
 		});`))
 }
 
-func style(background string) string {
-	return fmt.Sprintf(`
+func style() string {
+	return `
 html, body, pre, code, kbd, samp {
          font-family: 'Press Start 2P';
-}
-body {
-         background: %s;
 }
 .ghost {
 	background:rgba(255,255,255,1.0);
@@ -105,7 +106,7 @@ header a {
 header a:hover {
          color: cyan;
 }
-`, background)
+`
 }
 
 func HeaderEl(unreadCount int, user api.User) g.Node {
