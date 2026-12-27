@@ -13,6 +13,8 @@ clean-temp:
 build:
 	go build .
 
+export PGSERVICEFILE=$(shell pwd)/pg-service.conf
+
 sql:
 	psql service=local
 

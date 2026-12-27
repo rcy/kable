@@ -32,6 +32,7 @@ func Picker(w http.ResponseWriter, r *http.Request) {
 	err := r.ParseForm()
 	if err != nil {
 		render.Error(w, fmt.Errorf("ParseForm: %w", err), 500)
+		return
 	}
 
 	grad, err := gradient.NewFromURLValues(r.PostForm)
@@ -40,7 +41,7 @@ func Picker(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	pickerEl(grad).Render(w)
+	pickerEl(grad.OrDefault()).Render(w)
 }
 
 func (s *service) SetBackground(w http.ResponseWriter, r *http.Request) {
@@ -50,6 +51,7 @@ func (s *service) SetBackground(w http.ResponseWriter, r *http.Request) {
 	err := r.ParseForm()
 	if err != nil {
 		render.Error(w, fmt.Errorf("ParseForm: %w", err), 500)
+		return
 	}
 
 	grad, err := gradient.NewFromURLValues(r.PostForm)
@@ -57,6 +59,7 @@ func (s *service) SetBackground(w http.ResponseWriter, r *http.Request) {
 		render.Error(w, fmt.Errorf("gradientFromUrlValues: %w", err), 500)
 		return
 	}
+	grad = grad.OrDefault()
 
 	tx, err := s.Conn.Begin(ctx)
 	if err != nil {
@@ -151,7 +154,7 @@ func pickerEl(grad gradient.Gradient) g.Node {
 			),
 
 			h.Div(h.Style("display:flex;justify-items:stretch"),
-				g.Map(grad.Colors, func(color string) g.Node {
+				g.Map(stopColors(grad), func(color string) g.Node {
 					return h.Input(h.Name("color"), h.Type("color"), h.Value(color),
 						h.Style("width: 100%"),
 						g.Attr("_", "on change log 'changed' then click() the #submit"),
@@ -199,17 +202,25 @@ func gradientOption(value, label, selectedType string) g.Node {
 	)
 }
 
+func stopColors(grad gradient.Gradient) []string {
+	stops := grad.Stops()
+	colors := make([]string, len(stops))
+	for i, s := range stops {
+		colors[i] = s.Color
+	}
+	return colors
+}
+
 func colorStopSliders(grad gradient.Gradient) g.Node {
 	var nodes []g.Node
-	for i, pos := range grad.Positions {
-		_ = grad.Colors[i]
+	for _, stop := range grad.Stops() {
 		nodes = append(nodes, h.Div(h.Class("group"),
 			h.Input(h.Name("percent"),
 				h.Style("position:absolute"),
 				h.Type("range"),
 				g.Attr("min", "0"),
 				g.Attr("max", "100"),
-				h.Value(fmt.Sprint(pos)),
+				h.Value(fmt.Sprint(stop.Percent)),
 				h.Class("slider"),
 				g.Attr("_", "on click remove .selected from .selected add .selected to the closest .group\n      on change log 'changed' then click() the #submit"),
 			),
