@@ -50,12 +50,16 @@ func gameStateFromMatch(match api.ChessMatch) (*GameState, error) {
 		piece := squareMap[chess.Square(i)]
 		rank := 7 - i/8
 		file := i % 8
+		action := ""
+		if !state.Over() {
+			action = fmt.Sprintf("select?rank=%d&file=%d", rank, file)
+		}
 		state.Board[rank][file] = &UISquare{
 			SVGPiece: svgPiece[piece],
 			Rank:     rank,
 			File:     file,
 			MatchID:  match.ID,
-			Action:   fmt.Sprintf("select?rank=%d&file=%d", rank, file),
+			Action:   action,
 		}
 	}
 
@@ -64,7 +68,16 @@ func gameStateFromMatch(match api.ChessMatch) (*GameState, error) {
 
 var ErrSquareNotOccupied = errors.New("no piece on square")
 
+// Over reports whether the game has finished.
+func (s *GameState) Over() bool {
+	return s.Game.Outcome() != chess.NoOutcome || s.Game.Method() != chess.NoMethod
+}
+
 func (s *GameState) selectSquare(rank, file int) error {
+	if s.Over() {
+		return nil
+	}
+
 	var selected *UISquare
 
 	for _, row := range s.Board {
