@@ -8,6 +8,7 @@ import (
 	"oj/api"
 	"oj/app"
 	"oj/services/email"
+	"strings"
 	"time"
 
 	"github.com/georgysavva/scany/v2/pgxscan"
@@ -32,7 +33,7 @@ func (w *Worker) Work(ctx context.Context, job *river.Job[NotifyDeliveryArgs]) e
 
 	var delivery struct {
 		ID             int64
-		RecipientID    int64  `db:"recipient_id"`
+		RecipientID    int64 `db:"recipient_id"`
 		Username       string
 		Email          *string
 		SenderID       int64  `db:"sender_id"`
@@ -68,6 +69,22 @@ where d.id = $1`, job.Args.ID)
 		return nil
 	}
 
+	// Only email once per unread burst: if the recipient already has an earlier
+	// unread delivery, we've already notified about this conversation. This
+	// stops a fast back-and-forth from sending an email per message.
+	var hasEarlierUnread bool
+	err = pgxscan.Get(ctx, w.Conn, &hasEarlierUnread, `
+select exists(
+  select 1 from deliveries
+  where recipient_id = $1 and sent_at is null and id < $2
+)`, delivery.RecipientID, delivery.ID)
+	if err != nil {
+		return err
+	}
+	if hasEarlierUnread {
+		return nil
+	}
+
 	link := app.AbsoluteURL(url.URL{Path: fmt.Sprintf("/deliveries/%d", delivery.ID)})
 
 	if delivery.Email == nil {
@@ -81,17 +98,32 @@ where d.id = $1`, job.Args.ID)
 		}
 		subject := fmt.Sprintf("%s sent your child, %s, a message", delivery.SenderUsername, recipient.Username)
 		emailBody := fmt.Sprintf("%s\n\nclick here to reply: %s", delivery.Body, link.String())
+		seen := make(map[string]struct{}, len(parents))
 		for _, p := range parents {
 			if p.ID == delivery.SenderID {
 				continue
 			}
-			return email.Send(subject, emailBody, p.Email.String)
+			addr := strings.TrimSpace(p.Email.String)
+			if addr == "" {
+				continue
+			}
+			key := strings.ToLower(addr)
+			if _, ok := seen[key]; ok {
+				continue
+			}
+			seen[key] = struct{}{}
+			if err := email.Send(subject, emailBody, addr); err != nil {
+				return err
+			}
 		}
-	} else {
-		subject := fmt.Sprintf("%s sent you a message", delivery.SenderUsername)
-		emailBody := fmt.Sprintf("%s\n\nclick here to reply: %s", delivery.Body, link.String())
-		return email.Send(subject, emailBody, *delivery.Email)
+		return nil
 	}
 
-	return nil
+	addr := strings.TrimSpace(*delivery.Email)
+	if addr == "" {
+		return nil
+	}
+	subject := fmt.Sprintf("%s sent you a message", delivery.SenderUsername)
+	emailBody := fmt.Sprintf("%s\n\nclick here to reply: %s", delivery.Body, link.String())
+	return email.Send(subject, emailBody, addr)
 }

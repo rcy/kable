@@ -89,7 +89,8 @@ func (s UISquare) Render(w io.Writer) error {
 		h.Style(style),
 		g.If(s.Action != "", g.Group{
 			g.Attr("hx-post", link.ChessMatch(s.MatchID, s.Action)),
-			g.Attr("hx-target", "closest .board"),
+			g.Attr("hx-target", fmt.Sprintf("#match-content-%d", s.MatchID)),
+			g.Attr("hx-swap", "outerHTML"),
 		}),
 
 		// occupied square
@@ -146,10 +147,8 @@ func (s *service) HandleSelect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	uiGameState := UIGameState{gameState: state, flip: match.BlackUserID == currentUser.ID}
-
 	if state.Game.Position().Turn() != currentUserColor {
-		uiGameState.Render(w)
+		s.renderMatchContent(w, ctx, match, currentUser, state)
 		return
 	}
 
@@ -164,9 +163,8 @@ func (s *service) HandleSelect(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	uiGameState.Render(w)
+	s.renderMatchContent(w, ctx, match, currentUser, state)
 }
-
 func (s *service) HandleDeselect(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	currentUser := auth.FromContext(ctx)
@@ -183,7 +181,7 @@ func (s *service) HandleDeselect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	UIGameState{gameState: state, flip: match.BlackUserID == currentUser.ID}.Render(w)
+	s.renderMatchContent(w, ctx, match, currentUser, state)
 }
 
 func (s *service) HandleMove(w http.ResponseWriter, r *http.Request) {
@@ -207,6 +205,10 @@ func (s *service) HandleMove(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "userMatchColor: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
+	if state.Over() {
+		s.renderMatchContent(w, ctx, match, currentUser, state)
+		return
+	}
 	if state.Game.Position().Turn() != currentUserColor {
 		http.Error(w, "not your turn in this match", http.StatusBadRequest)
 		return
@@ -215,6 +217,7 @@ func (s *service) HandleMove(w http.ResponseWriter, r *http.Request) {
 	s1, _ := strconv.Atoi(r.FormValue("s1"))
 	s2, _ := strconv.Atoi(r.FormValue("s2"))
 
+	moved := false
 	for _, move := range state.Game.ValidMoves() {
 		if int(move.S1()) == s1 && int(move.S2()) == s2 {
 			err := state.Game.Move(move)
@@ -222,8 +225,13 @@ func (s *service) HandleMove(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, "move error: "+err.Error(), http.StatusInternalServerError)
 				return
 			}
+			moved = true
 			break
 		}
+	}
+	if !moved {
+		s.renderMatchContent(w, ctx, match, currentUser, state)
+		return
 	}
 
 	room, err := room.FindOrCreateByUserIDs(ctx, s.Conn, s.Queries, match.WhiteUserID, match.BlackUserID)
@@ -255,5 +263,5 @@ func (s *service) HandleMove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	UIGameState{gameState: state, flip: match.BlackUserID == currentUser.ID}.Render(w)
+	s.renderMatchContent(w, ctx, match, currentUser, state)
 }

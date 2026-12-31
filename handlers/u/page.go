@@ -13,6 +13,7 @@ import (
 	"oj/internal/middleware/auth"
 	"oj/internal/text"
 	"strconv"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -93,22 +94,27 @@ func (s *service) Page(w http.ResponseWriter, r *http.Request) {
 		)).Render(w)
 }
 
+func chessMatchOver(match api.ChessMatch) bool {
+	fn, err := chess.PGN(strings.NewReader(match.Pgn))
+	if err != nil {
+		return false
+	}
+	game := chess.NewGame(fn)
+	return game.Outcome() != chess.NoOutcome || game.Method() != chess.NoMethod
+}
+
 func chessButton(currentUser api.User, user api.User, matches []api.ChessMatch) g.Node {
-	if len(matches) == 0 {
-		// if !currentUser.Admin {
-		// 	return g.Group{}
-		// }
-		return h.Button(
-			g.Attr("hx-post", link.User(user.ID, "chess-challenge")),
-			h.Class("nes-btn"), g.Text(fmt.Sprintf("Challenge %s to a game of chess", user.Username)))
+	for _, match := range matches {
+		if !chessMatchOver(match) {
+			return h.A(
+				h.Class("nes-btn is-success"), g.Text("View chess match"),
+				h.Href(link.ChessMatch(match.ID)))
+		}
 	}
 
-	// limit to 1 match only for now
-	match := matches[0]
-
-	return h.A(
-		h.Class("nes-btn is-success"), g.Text("View chess match"),
-		h.Href(link.ChessMatch(match.ID)))
+	return h.Button(
+		g.Attr("hx-post", link.User(user.ID, "chess-challenge")),
+		h.Class("nes-btn"), g.Text(fmt.Sprintf("Challenge %s to a game of chess", user.Username)))
 }
 
 func (s *service) HandleChessChallenge(w http.ResponseWriter, r *http.Request) {
