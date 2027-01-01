@@ -64,6 +64,8 @@ where f.id = $1
 	}
 
 	aUserLink := app.AbsoluteURL(url.URL{Path: fmt.Sprintf("/u/%d", friend.AID)})
+	bUserLink := app.AbsoluteURL(url.URL{Path: fmt.Sprintf("/u/%d", friend.BID)})
+	mutual := mutualID != 0
 
 	bParents, err := w.Queries.ParentsByKidID(ctx, friend.BID)
 	if err != nil {
@@ -71,15 +73,7 @@ where f.id = $1
 	}
 
 	for _, bParent := range bParents {
-		var subject, emailBody string
-
-		if mutualID != 0 {
-			subject = fmt.Sprintf("%s accepted a friend request from your child, %s", friend.AUsername, friend.BUsername)
-			emailBody = fmt.Sprintf("click here to view %s: %s", friend.AUsername, aUserLink.String())
-		} else {
-			subject = fmt.Sprintf("%s sent a friend request to your child, %s", friend.AUsername, friend.BUsername)
-			emailBody = fmt.Sprintf("click here to view %s: %s", friend.AUsername, aUserLink.String())
-		}
+		subject, emailBody := recipientParentEmail(friend.AUsername, friend.BUsername, aUserLink, mutual)
 		err = email.Send(subject, emailBody, bParent.Email.String)
 		if err != nil {
 			return err
@@ -91,15 +85,7 @@ where f.id = $1
 		return err
 	}
 	for _, aParent := range aParents {
-		var subject, emailBody string
-
-		if mutualID != 0 {
-			subject = fmt.Sprintf("your child, %s, accepted a friend request from %s", friend.AUsername, friend.BUsername)
-			emailBody = fmt.Sprintf("click here to view %s: %s", friend.BUsername, aUserLink.String())
-		} else {
-			subject = fmt.Sprintf("your child, %s, received a friend request to %s", friend.BUsername, friend.AUsername)
-			emailBody = fmt.Sprintf("click here to view %s: %s", friend.BUsername, aUserLink.String())
-		}
+		subject, emailBody := senderParentEmail(friend.AUsername, friend.BUsername, bUserLink, mutual)
 		err = email.Send(subject, emailBody, aParent.Email.String)
 		if err != nil {
 			return err
@@ -107,4 +93,22 @@ where f.id = $1
 	}
 
 	return nil
+}
+
+func recipientParentEmail(aUsername, bUsername string, aUserLink url.URL, mutual bool) (subject, body string) {
+	if mutual {
+		subject = fmt.Sprintf("%s accepted a friend request from your child, %s", aUsername, bUsername)
+	} else {
+		subject = fmt.Sprintf("%s sent a friend request to your child, %s", aUsername, bUsername)
+	}
+	return subject, fmt.Sprintf("click here to view %s: %s", aUsername, aUserLink.String())
+}
+
+func senderParentEmail(aUsername, bUsername string, bUserLink url.URL, mutual bool) (subject, body string) {
+	if mutual {
+		subject = fmt.Sprintf("your child, %s, accepted a friend request from %s", aUsername, bUsername)
+	} else {
+		subject = fmt.Sprintf("your child, %s, sent a friend request to %s", aUsername, bUsername)
+	}
+	return subject, fmt.Sprintf("click here to view %s: %s", bUsername, bUserLink.String())
 }
